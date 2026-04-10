@@ -42,25 +42,43 @@ def verify_otp(tg_id: int, code: str) -> tuple[bool, str]:
 
 
 async def send_otp(to_email: str, code: str, name: str = "") -> bool:
-    greeting = f"Привіт, {name}!" if name else "Привіт!"
+    greeting = f"Hola, {name}" if name else "Estimado/a colaborador/a"
     html_body = f"""
-    <div style="font-family: Arial, sans-serif; max-width: 420px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #1e293b;">{greeting}</h2>
-        <p style="color: #475569;">Ваш код підтвердження для Telegram-бота:</p>
-        <div style="background: #f1f5f9; border-radius: 8px; padding: 20px; text-align: center; margin: 20px 0;">
-            <span style="font-size: 36px; font-weight: bold; color: #2563eb; letter-spacing: 10px;">{code}</span>
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+        <div style="text-align: center; margin-bottom: 30px;">
+            <h1 style="color: #1f2937; margin: 0; font-size: 24px; font-weight: 600;">🔐 Sistema de Credenciales</h1>
         </div>
-        <p style="color: #64748b; font-size: 14px;">Код дійсний протягом 5 хвилин.</p>
-        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;">
-        <p style="color: #94a3b8; font-size: 12px;">
-            Якщо ви не запитували цей код — просто ігноруйте цей лист.
+        
+        <h2 style="color: #374151; font-size: 18px; margin-bottom: 16px;">{greeting},</h2>
+        
+        <p style="color: #6b7280; font-size: 16px; line-height: 1.5; margin-bottom: 24px;">
+            Su código de verificación para acceder al sistema de credenciales corporativas:
         </p>
+        
+        <div style="background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px; padding: 24px; text-align: center; margin: 24px 0; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);">
+            <span style="font-size: 32px; font-weight: bold; color: #ffffff; letter-spacing: 8px; font-family: 'Courier New', monospace;">{code}</span>
+        </div>
+        
+        <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 6px; margin: 20px 0;">
+            <p style="color: #92400e; font-size: 14px; margin: 0; font-weight: 500;">
+                ⏰ Este código es válido por 5 minutos únicamente
+            </p>
+        </div>
+        
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
+        
+        <div style="background: #f9fafb; padding: 16px; border-radius: 8px;">
+            <p style="color: #6b7280; font-size: 12px; margin: 0; text-align: center;">
+                🔒 <strong>Seguridad:</strong> Si no solicitó este código, ignore este mensaje.<br>
+                Para soporte técnico, contacte al administrador del sistema.
+            </p>
+        </div>
     </div>
     """
     payload = {
         "from": FROM_EMAIL,
         "to": [to_email],
-        "subject": "Ваш код підтвердження",
+        "subject": "🔐 Código de Verificación - Sistema de Credenciales",
         "html": html_body,
     }
     try:

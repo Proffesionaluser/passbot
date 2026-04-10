@@ -26,8 +26,8 @@ router = Router()
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(
-        "👋 *Вітаю\!*\n\n"
-        "Введіть вашу корпоративну пошту для отримання облікових даних:",
+        "👋 *¡Bienvenido al Sistema de Credenciales Corporativas!*\n\n"
+        "🔐 Para acceder a sus credenciales de acceso, por favor ingrese su correo electrónico corporativo:",
         parse_mode="MarkdownV2",
     )
     await state.set_state(VerifyStates.waiting_email)
@@ -38,7 +38,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 @router.message(Command("cancel"))
 async def cmd_cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer("❌ Скасовано. Щоб почати знову — /start")
+    await message.answer("❌ *Operación cancelada*\n\nPara comenzar nuevamente, use /start", parse_mode="MarkdownV2")
 
 
 # ─── Step 1: email input ──────────────────────────────────────────────────────
@@ -48,23 +48,25 @@ async def process_email(message: Message, state: FSMContext) -> None:
     email = message.text.strip().lower()
 
     if "@" not in email or "." not in email.split("@")[-1]:
-        await message.answer("❌ Невірний формат email. Спробуйте ще раз:")
+        await message.answer("❌ *Formato de correo inválido*\n\nPor favor, ingrese un correo electrónico válido:", parse_mode="MarkdownV2")
         return
 
-    await message.answer("🔄 Перевірка...")
+    await message.answer("🔄 *Verificando información\.\.\.*", parse_mode="MarkdownV2")
 
     try:
         records = find_by_email(email)
     except Exception as e:
         logger.error("Sheet lookup error: %s", e)
-        await message.answer("❌ Помилка з'єднання з таблицею. Спробуйте пізніше.")
+        await message.answer("❌ *Error de conexión con el sistema*\n\nPor favor, inténtelo más tarde o contacte al administrador\.", parse_mode="MarkdownV2")
         await state.clear()
         return
 
     if not records:
         await message.answer(
-            "❌ Цей email не знайдено в системі.\n"
-            "Зверніться до адміністратора."
+            "❌ *Correo no encontrado*\n\n"
+            "Este correo electrónico no está registrado en el sistema\. "
+            "Por favor, contacte al administrador\.",
+            parse_mode="MarkdownV2"
         )
         await state.clear()
         return
@@ -72,9 +74,9 @@ async def process_email(message: Message, state: FSMContext) -> None:
     active_records = [r for r in records if is_active(r)]
     if not active_records:
         await message.answer(
-            "⛔ Ваш акаунт *неактивний*.\n"
-            "Зверніться до адміністратора.",
-            parse_mode="Markdown",
+            "⛔ *Cuenta inactiva*\n\n"
+            "Su cuenta se encuentra desactivada\. Por favor, contacte al administrador\.",
+            parse_mode="MarkdownV2",
         )
         await state.clear()
         return
@@ -85,17 +87,20 @@ async def process_email(message: Message, state: FSMContext) -> None:
     sent = await send_otp(email, code, name)
     if not sent:
         await message.answer(
-            "❌ Не вдалося відправити код на пошту.\n"
-            "Спробуйте пізніше або зверніться до адміністратора."
+            "❌ *Error al enviar el código*\n\n"
+            "No se pudo enviar el código de verificación\. "
+            "Por favor, inténtelo más tarde o contacte al administrador\.",
+            parse_mode="MarkdownV2"
         )
         await state.clear()
         return
 
     await state.set_state(VerifyStates.waiting_otp)
     await message.answer(
-        f"📧 Код підтвердження відправлено на `{email}`\n\n"
-        "Введіть 6\-значний код із листа:\n"
-        "_\(код дійсний 5 хвилин\)_",
+        f"📧 *Código de verificación enviado*\n\n"
+        f"📬 Se ha enviado un código de 6 dígitos a: `{email}`\n\n"
+        f"🔢 Por favor, ingrese el código recibido:\n"
+        f"_\(El código es válido por 5 minutos\)_",
         parse_mode="MarkdownV2",
     )
 
@@ -108,8 +113,9 @@ async def process_otp(message: Message, state: FSMContext) -> None:
 
     if not valid:
         await message.answer(
-            "❌ Невірний або прострочений код.\n"
-            "Почніть заново: /start"
+            "❌ *Código incorrecto o expirado*\n\n"
+            "🔄 Para intentar nuevamente, use: /start",
+            parse_mode="MarkdownV2"
         )
         await state.clear()
         return
@@ -123,16 +129,19 @@ async def process_otp(message: Message, state: FSMContext) -> None:
 
     if not logins:
         await message.answer(
-            "✅ Верифікацію пройдено, але логінів для вашого акаунту не знайдено.\n"
-            "Зверніться до адміністратора."
+            "✅ *Verificación completada*\n\n"
+            "⚠️ No se encontraron credenciales para su cuenta\. "
+            "Por favor, contacte al administrador\.",
+            parse_mode="MarkdownV2"
         )
         await state.clear()
         return
 
     lines = "\n".join([f"• `{login}`" for login in logins])
     await message.answer(
-        f"✅ *Верифікацію пройдено\!*\n\n"
-        f"🔑 Ваші логіни:\n{lines}",
+        f"✅ *¡Verificación exitosa\!*\n\n"
+        f"🔑 *Sus credenciales de acceso:*\n\n{lines}\n\n"
+        f"🔒 _Mantenga esta información segura y no la comparta\._",
         parse_mode="MarkdownV2",
     )
     await state.clear()
@@ -143,21 +152,22 @@ async def process_otp(message: Message, state: FSMContext) -> None:
 @router.message(Command("kick_inactive"))
 async def cmd_kick_inactive(message: Message, bot: Bot) -> None:
     if message.from_user.id not in ADMIN_IDS:
-        await message.answer("⛔ У вас немає доступу до цієї команди.")
+        await message.answer("⛔ *Acceso denegado*\n\nNo tiene permisos para ejecutar este comando\.", parse_mode="MarkdownV2")
         return
 
     if not CHANNEL_ID:
-        await message.answer("❌ CHANNEL_ID не налаштовано у .env")
+        await message.answer("❌ *Error de configuración*\n\nCHANNEL_ID no está configurado\.", parse_mode="MarkdownV2")
         return
 
-    status_msg = await message.answer("🔄 Виконую кік неактивних користувачів...")
+    status_msg = await message.answer("🔄 *Procesando usuarios inactivos\.\.\.*", parse_mode="MarkdownV2")
     kicked, failed, skipped = await kick_inactive_users(bot)
 
     await status_msg.edit_text(
-        f"✅ *Готово\!*\n\n"
-        f"• Видалено з каналу: *{kicked}*\n"
-        f"• Без Telegram ID \(пропущено\): *{skipped}*\n"
-        f"• Помилок: *{failed}*",
+        f"✅ *¡Proceso completado\!*\n\n"
+        f"📊 **Estadísticas:**\n"
+        f"• Usuarios removidos: *{kicked}*\n"
+        f"• Sin Telegram ID \(omitidos\): *{skipped}*\n"
+        f"• Errores: *{failed}*",
         parse_mode="MarkdownV2",
     )
 

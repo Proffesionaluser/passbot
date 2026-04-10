@@ -1,11 +1,12 @@
-# PassBot — Telegram бот для видачі логінів
+# 🔐 PassBot — Sistema de Credenciales Corporativas
 
-## Що вміє
-- Верифікація співробітника за email (OTP-код через Resend)
-- Видача логінів із Google Sheets (тільки активним)
-- Збереження Telegram ID в таблицю при першому вході
-- Адмін-команда `/kick_inactive` — видалити інактивів із каналу
-- Автоматичний щоденний кік інактивів (час налаштовується)
+## Funcionalidades
+- ✅ Verificación de empleados por email (código OTP vía Resend)
+- 🔑 Entrega de credenciales desde Google Sheets (solo usuarios activos)
+- 📱 Guardado automático de Telegram ID en la base de datos
+- 👨‍💼 Comando administrativo `/kick_inactive` para remover usuarios inactivos
+- ⏰ Limpieza automática diaria de usuarios inactivos del canal
+- 🌍 Interfaz completamente en español
 
 ---
 
