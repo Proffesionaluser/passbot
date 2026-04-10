@@ -1,0 +1,25 @@
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+BOT_TOKEN: str = os.getenv("BOT_TOKEN", "")
+SPREADSHEET_ID: str = os.getenv("SPREADSHEET_ID", "")
+RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+FROM_EMAIL: str = os.getenv("FROM_EMAIL", "")
+CHANNEL_ID: str = os.getenv("CHANNEL_ID", "")
+ADMIN_IDS: list[int] = [
+    int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()
+]
+
+# Column names in Google Sheets (sheet: PROFILES)
+COL_EMAIL: str = os.getenv("COL_EMAIL", "email")
+COL_LOGIN: str = os.getenv("COL_LOGIN", "login")
+COL_STATUS: str = os.getenv("COL_STATUS", "Actual")
+COL_FULLNAME: str = os.getenv("COL_FULLNAME", "full_name")
+COL_TG_ID: str = os.getenv("COL_TG_ID", "telegram_id")
+ACTIVE_VALUE: str = os.getenv("ACTIVE_VALUE", "active")
+
+# Scheduler: time to auto-kick inactive users (UTC)
+KICK_HOUR: int = int(os.getenv("KICK_HOUR", "9"))
+KICK_MINUTE: int = int(os.getenv("KICK_MINUTE", "0"))
