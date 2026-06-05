@@ -1,6 +1,7 @@
-aiogram==3.7.0
+aiogram==3.28.2
+aiohttp>=3.13.5,<3.14
 gspread==6.1.2
 google-auth==2.29.0
 httpx==0.27.0
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 apscheduler==3.10.4

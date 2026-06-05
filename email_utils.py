@@ -1,6 +1,7 @@
-import random
+import secrets
 import time
 import logging
+import html as html_mod
 import httpx
 
 from config import RESEND_API_KEY, FROM_EMAIL
@@ -8,16 +9,34 @@ from config import RESEND_API_KEY, FROM_EMAIL
 logger = logging.getLogger(__name__)
 
 OTP_EXPIRY_SECONDS = 300  # 5 minutes
+MAX_OTP_REQUESTS = 5  # per user within the cooldown window
+OTP_RATE_WINDOW = 600  # 10-minute sliding window for rate limiting
 
 # In-memory store: {telegram_user_id: {"code": str, "email": str, "expires": float}}
 _otp_store: dict[int, dict] = {}
+# Rate-limit tracker: {telegram_user_id: [timestamp, ...]}
+_otp_rate: dict[int, list[float]] = {}
 
 
 def _generate_code() -> str:
-    return str(random.randint(100000, 999999))
+    return f"{secrets.randbelow(900000) + 100000}"
+
+
+def is_rate_limited(tg_id: int) -> bool:
+    now = time.time()
+    timestamps = _otp_rate.get(tg_id, [])
+    timestamps = [t for t in timestamps if now - t < OTP_RATE_WINDOW]
+    _otp_rate[tg_id] = timestamps
+    return len(timestamps) >= MAX_OTP_REQUESTS
 
 
 def create_otp(tg_id: int, email: str) -> str:
+    now = time.time()
+    timestamps = _otp_rate.get(tg_id, [])
+    timestamps = [t for t in timestamps if now - t < OTP_RATE_WINDOW]
+    timestamps.append(now)
+    _otp_rate[tg_id] = timestamps
+
     code = _generate_code()
     _otp_store[tg_id] = {
         "code": code,
@@ -42,7 +61,8 @@ def verify_otp(tg_id: int, code: str) -> tuple[bool, str]:
 
 
 async def send_otp(to_email: str, code: str, name: str = "") -> bool:
-    greeting = f"Hola, {name}" if name else "Estimado/a colaborador/a"
+    safe_name = html_mod.escape(name) if name else ""
+    greeting = f"Hola, {safe_name}" if safe_name else "Estimado/a colaborador/a"
     html_body = f"""
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
         <div style="text-align: center; margin-bottom: 30px;">

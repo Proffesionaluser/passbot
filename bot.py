@@ -5,7 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from config import BOT_TOKEN, KICK_HOUR, KICK_MINUTE
+from config import BOT_TOKEN, KICK_HOUR, KICK_MINUTE, CHANNEL_ID, SPREADSHEET_ID, RESEND_API_KEY, FROM_EMAIL
 from handlers import router, kick_inactive_users
 
 logging.basicConfig(
@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 
 async def scheduled_kick(bot: Bot) -> None:
+    if not CHANNEL_ID:
+        logger.warning("Scheduled kick skipped — CHANNEL_ID is not configured")
+        return
     logger.info("Scheduled kick started")
     kicked, failed, skipped = await kick_inactive_users(bot)
     logger.info(
@@ -25,8 +28,17 @@ async def scheduled_kick(bot: Bot) -> None:
 
 
 async def main() -> None:
-    if not BOT_TOKEN:
-        raise ValueError("BOT_TOKEN is not set in .env")
+    missing = [
+        name for name, val in [
+            ("BOT_TOKEN", BOT_TOKEN),
+            ("SPREADSHEET_ID", SPREADSHEET_ID),
+            ("RESEND_API_KEY", RESEND_API_KEY),
+            ("FROM_EMAIL", FROM_EMAIL),
+        ]
+        if not val
+    ]
+    if missing:
+        raise ValueError(f"Required config not set: {', '.join(missing)}")
 
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
