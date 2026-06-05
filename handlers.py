@@ -1,4 +1,5 @@
 import logging
+import re
 from aiogram import Router, Bot
 from aiogram.types import Message
 from aiogram.filters import CommandStart, Command
@@ -14,7 +15,11 @@ from sheets import (
     save_telegram_id,
     get_inactive_with_tg_id,
 )
-from email_utils import create_otp, verify_otp, send_otp
+from email_utils import create_otp, verify_otp, send_otp, is_rate_limited
+
+_EMAIL_RE = re.compile(
+    r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+)
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -47,8 +52,18 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
 async def process_email(message: Message, state: FSMContext) -> None:
     email = message.text.strip().lower()
 
-    if "@" not in email or "." not in email.split("@")[-1]:
+    if not _EMAIL_RE.fullmatch(email) or len(email) > 254:
         await message.answer("❌ *Formato de correo inválido*\n\nPor favor, ingrese un correo electrónico válido:", parse_mode="MarkdownV2")
+        return
+
+    if is_rate_limited(message.from_user.id):
+        await message.answer(
+            "⚠️ *Demasiados intentos*\n\n"
+            "Ha superado el límite de solicitudes\. "
+            "Por favor, espere unos minutos antes de intentar nuevamente\.",
+            parse_mode="MarkdownV2",
+        )
+        await state.clear()
         return
 
     await message.answer("🔄 *Verificando información\.\.\.*", parse_mode="MarkdownV2")
