@@ -21,9 +21,19 @@ def _get_credentials() -> Credentials:
     # First try ENV variable (for Docker/Bunny)
     creds_json = os.getenv("GOOGLE_CREDENTIALS")
     if creds_json:
-        creds_dict = json.loads(creds_json)
+        try:
+            creds_dict = json.loads(creds_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                "GOOGLE_CREDENTIALS env var contains invalid JSON"
+            ) from exc
         return Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
     # Fallback to file (for local dev)
+    if not os.path.exists(CREDENTIALS_FILE):
+        raise FileNotFoundError(
+            f"Google credentials not found: set GOOGLE_CREDENTIALS env var "
+            f"or provide {CREDENTIALS_FILE}"
+        )
     return Credentials.from_service_account_file(CREDENTIALS_FILE, scopes=SCOPES)
 
 
@@ -74,10 +84,11 @@ def save_telegram_id(email: str, tg_id: int) -> None:
         ws.update_cell(1, tg_col_idx, COL_TG_ID)
         logger.info("Created column '%s' in sheet", COL_TG_ID)
 
-    email_col_idx = headers.index(COL_EMAIL) if COL_EMAIL in headers else None
-    if email_col_idx is None:
-        logger.error("Column '%s' not found in sheet headers", COL_EMAIL)
-        return
+    if COL_EMAIL not in headers:
+        raise ValueError(
+            f"Column '{COL_EMAIL}' not found in sheet headers: {headers}"
+        )
+    email_col_idx = headers.index(COL_EMAIL)
 
     all_values = ws.get_all_values()
     for row_num, row in enumerate(all_values[1:], start=2):
