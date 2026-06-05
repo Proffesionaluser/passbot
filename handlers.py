@@ -81,7 +81,12 @@ async def process_email(message: Message, state: FSMContext) -> None:
         await state.clear()
         return
 
-    name = get_fullname_for_email(email)
+    try:
+        name = get_fullname_for_email(email)
+    except Exception as e:
+        logger.error("Failed to fetch full name for %s: %s", email, e)
+        name = ""
+
     code = create_otp(message.from_user.id, email)
 
     sent = await send_otp(email, code, name)
@@ -120,7 +125,18 @@ async def process_otp(message: Message, state: FSMContext) -> None:
         await state.clear()
         return
 
-    logins = get_logins_for_email(email)
+    try:
+        logins = get_logins_for_email(email)
+    except Exception as e:
+        logger.error("Failed to fetch logins for %s: %s", email, e)
+        await message.answer(
+            "❌ *Error al obtener credenciales*\n\n"
+            "No se pudieron recuperar sus credenciales\. "
+            "Por favor, inténtelo más tarde o contacte al administrador\.",
+            parse_mode="MarkdownV2",
+        )
+        await state.clear()
+        return
 
     try:
         save_telegram_id(email, message.from_user.id)
@@ -160,7 +176,18 @@ async def cmd_kick_inactive(message: Message, bot: Bot) -> None:
         return
 
     status_msg = await message.answer("🔄 *Procesando usuarios inactivos\.\.\.*", parse_mode="MarkdownV2")
-    kicked, failed, skipped = await kick_inactive_users(bot)
+
+    try:
+        kicked, failed, skipped = await kick_inactive_users(bot)
+    except Exception as e:
+        logger.error("kick_inactive command failed: %s", e)
+        await status_msg.edit_text(
+            "❌ *Error al procesar usuarios*\n\n"
+            "No se pudo obtener la lista de usuarios inactivos\. "
+            "Revise los logs para más detalles\.",
+            parse_mode="MarkdownV2",
+        )
+        return
 
     await status_msg.edit_text(
         f"✅ *¡Proceso completado\!*\n\n"
@@ -175,11 +202,7 @@ async def cmd_kick_inactive(message: Message, bot: Bot) -> None:
 # ─── Shared kick logic (used by scheduler too) ────────────────────────────────
 
 async def kick_inactive_users(bot: Bot) -> tuple[int, int, int]:
-    try:
-        inactive = get_inactive_with_tg_id()
-    except Exception as e:
-        logger.error("Failed to fetch inactive users: %s", e)
-        return 0, 0, 0
+    inactive = get_inactive_with_tg_id()
 
     kicked = failed = skipped = 0
 
