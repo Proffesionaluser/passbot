@@ -43,6 +43,13 @@ def verify_otp(tg_id: int, code: str) -> tuple[bool, str]:
 
 async def send_otp(to_email: str, code: str, name: str = "") -> bool:
     greeting = f"Hola, {name}" if name else "Estimado/a colaborador/a"
+    text_body = (
+        f"{greeting},\n\n"
+        "Su código de verificación para acceder al sistema de credenciales "
+        f"corporativas es: {code}\n\n"
+        "Este código es válido por 5 minutos únicamente.\n"
+        "Si no solicitó este código, ignore este mensaje."
+    )
     html_body = f"""
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
         <div style="text-align: center; margin-bottom: 30px;">
@@ -55,7 +62,7 @@ async def send_otp(to_email: str, code: str, name: str = "") -> bool:
             Su código de verificación para acceder al sistema de credenciales corporativas:
         </p>
         
-        <div style="background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px; padding: 24px; text-align: center; margin: 24px 0; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);">
+        <div style="background-color: #1d4ed8; background-image: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px; padding: 24px; text-align: center; margin: 24px 0; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);">
             <span style="font-size: 32px; font-weight: bold; color: #ffffff; letter-spacing: 8px; font-family: 'Courier New', monospace;">{code}</span>
         </div>
         
@@ -79,6 +86,7 @@ async def send_otp(to_email: str, code: str, name: str = "") -> bool:
         "from": FROM_EMAIL,
         "to": [to_email],
         "subject": "🔐 Código de Verificación - Sistema de Credenciales",
+        "text": text_body,
         "html": html_body,
     }
     try:
