@@ -26,7 +26,7 @@ router = Router()
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(
-        "👋 *¡Bienvenido al Sistema de Credenciales Corporativas!*\n\n"
+        "👋 *¡Bienvenido al Sistema de Credenciales Corporativas\\!*\n\n"
         "🔐 Para acceder a sus credenciales de acceso, por favor ingrese su correo electrónico corporativo:",
         parse_mode="MarkdownV2",
     )
