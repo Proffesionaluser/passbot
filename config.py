@@ -5,6 +5,7 @@ load_dotenv()
 
 BOT_TOKEN: str = os.getenv("BOT_TOKEN", "")
 SPREADSHEET_ID: str = os.getenv("SPREADSHEET_ID", "")
+SHEET_NAME: str = os.getenv("SHEET_NAME", "PROFILES")
 RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
 FROM_EMAIL: str = os.getenv("FROM_EMAIL", "")
 CHANNEL_ID: str = os.getenv("CHANNEL_ID", "")

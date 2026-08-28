@@ -5,7 +5,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 
 from config import (
-    SPREADSHEET_ID,
+    SPREADSHEET_ID, SHEET_NAME,
     COL_EMAIL, COL_LOGIN, COL_STATUS, COL_FULLNAME, COL_TG_ID,
     ACTIVE_VALUE,
 )
@@ -13,7 +13,6 @@ from config import (
 logger = logging.getLogger(__name__)
 
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
-SHEET_NAME = "PROFILES"
 CREDENTIALS_FILE = "credentials.json"
 
 
