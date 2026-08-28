@@ -57,5 +57,27 @@ class WorksheetConfigurationTests(unittest.TestCase):
         self.assertEqual(spreadsheet.requested_title, "Аркуш1")
 
 
+class AccountStatusTests(unittest.TestCase):
+    def test_blank_inactive_cell_means_account_is_active(self) -> None:
+        with patch.object(sheets, "COL_STATUS", "Inactive"):
+            self.assertTrue(sheets.is_active({"Inactive": ""}))
+
+    def test_nonblank_inactive_cell_means_account_is_inactive(self) -> None:
+        with patch.object(sheets, "COL_STATUS", "Inactive"):
+            self.assertFalse(sheets.is_active({"Inactive": "yes"}))
+
+    def test_missing_inactive_column_fails_closed(self) -> None:
+        with patch.object(sheets, "COL_STATUS", "Inactive"):
+            self.assertFalse(sheets.is_active({}))
+
+    def test_active_value_column_keeps_existing_semantics(self) -> None:
+        with (
+            patch.object(sheets, "COL_STATUS", "Actual"),
+            patch.object(sheets, "ACTIVE_VALUE", "active"),
+        ):
+            self.assertTrue(sheets.is_active({"Actual": " Active "}))
+            self.assertFalse(sheets.is_active({"Actual": "inactive"}))
+
+
 if __name__ == "__main__":
     unittest.main()

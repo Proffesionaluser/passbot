@@ -42,7 +42,12 @@ def find_by_email(email: str) -> list[dict]:
 
 
 def is_active(record: dict) -> bool:
-    return str(record.get(COL_STATUS, "")).strip().lower() == ACTIVE_VALUE.lower()
+    if COL_STATUS not in record:
+        return False
+    status_value = str(record.get(COL_STATUS, "")).strip()
+    if COL_STATUS.strip().lower() == "inactive":
+        return not status_value
+    return status_value.lower() == ACTIVE_VALUE.lower()
 
 
 def get_logins_for_email(email: str) -> list[str]:
