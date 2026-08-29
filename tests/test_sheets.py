@@ -79,5 +79,44 @@ class AccountStatusTests(unittest.TestCase):
             self.assertFalse(sheets.is_active({"Actual": "inactive"}))
 
 
+class CredentialLookupTests(unittest.TestCase):
+    def test_active_rows_return_link_login_and_password(self) -> None:
+        records = [
+            {
+                "email": "operator@example.com",
+                "Inactive": "",
+                "CRM/Dashboard": "https://crm.example.test/op-005",
+                "login": "005_co_logistic",
+                "Password": "secret-005",
+            },
+            {
+                "email": "operator@example.com",
+                "Inactive": "yes",
+                "CRM/Dashboard": "https://crm.example.test/inactive",
+                "login": "inactive_login",
+                "Password": "inactive_password",
+            },
+        ]
+        with (
+            patch.object(sheets, "find_by_email", return_value=records),
+            patch.object(sheets, "COL_STATUS", "Inactive"),
+            patch.object(sheets, "COL_LOGIN", "login"),
+            patch.object(sheets, "COL_LINK", "CRM/Dashboard"),
+            patch.object(sheets, "COL_PASSWORD", "Password"),
+        ):
+            credentials = sheets.get_credentials_for_email("operator@example.com")
+
+        self.assertEqual(
+            credentials,
+            [
+                {
+                    "link": "https://crm.example.test/op-005",
+                    "login": "005_co_logistic",
+                    "password": "secret-005",
+                }
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

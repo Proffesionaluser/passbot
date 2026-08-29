@@ -16,6 +16,8 @@ ADMIN_IDS: list[int] = [
 # Column names in Google Sheets (sheet: PROFILES)
 COL_EMAIL: str = os.getenv("COL_EMAIL", "email")
 COL_LOGIN: str = os.getenv("COL_LOGIN", "login")
+COL_LINK: str = os.getenv("COL_LINK", "CRM/Dashboard")
+COL_PASSWORD: str = os.getenv("COL_PASSWORD", "Password")
 COL_STATUS: str = os.getenv("COL_STATUS", "Actual")
 COL_FULLNAME: str = os.getenv("COL_FULLNAME", "full_name")
 COL_TG_ID: str = os.getenv("COL_TG_ID", "telegram_id")

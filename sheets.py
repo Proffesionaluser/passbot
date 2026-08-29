@@ -6,7 +6,8 @@ from google.oauth2.service_account import Credentials
 
 from config import (
     SPREADSHEET_ID, SHEET_NAME,
-    COL_EMAIL, COL_LOGIN, COL_STATUS, COL_FULLNAME, COL_TG_ID,
+    COL_EMAIL, COL_LOGIN, COL_LINK, COL_PASSWORD, COL_STATUS, COL_FULLNAME,
+    COL_TG_ID,
     ACTIVE_VALUE,
 )
 
@@ -56,6 +57,19 @@ def get_logins_for_email(email: str) -> list[str]:
         str(r[COL_LOGIN])
         for r in records
         if is_active(r) and r.get(COL_LOGIN)
+    ]
+
+
+def get_credentials_for_email(email: str) -> list[dict[str, str]]:
+    records = find_by_email(email)
+    return [
+        {
+            "link": str(record.get(COL_LINK, "")).strip(),
+            "login": str(record.get(COL_LOGIN, "")).strip(),
+            "password": str(record.get(COL_PASSWORD, "")).strip(),
+        }
+        for record in records
+        if is_active(record) and record.get(COL_LOGIN)
     ]
 
 
