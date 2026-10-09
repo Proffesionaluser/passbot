@@ -154,3 +154,10 @@
 
 Відбувається о **09:00 UTC** (12:00 Київ).  
 Змінюється через `KICK_HOUR` і `KICK_MINUTE`.
+
+## Language / Idioma (2026-10)
+
+The bot speaks Spanish (LATAM) or English (Asia: PH, ID, TH).
+
+- At /start the language comes from the Telegram app language: en, fil, tl, id, th, ms -> English; anything else -> Spanish.
+- Optional sheet column `Language` (env `COL_LANG`): `en` or `es` per row. When filled it wins over Telegram, also for the OTP email. Asia rows: put `en`.

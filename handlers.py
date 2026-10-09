@@ -6,7 +6,7 @@ from aiogram.types import Message
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.context import FSMContext
 
-from config import ADMIN_IDS, CHANNEL_ID, COL_TG_ID
+from config import ADMIN_IDS, CHANNEL_ID, COL_LANG, COL_TG_ID
 from states import VerifyStates
 from sheets import (
     find_by_email,
@@ -17,18 +17,23 @@ from sheets import (
     get_inactive_with_tg_id,
 )
 from email_utils import create_otp, verify_otp, send_otp
+from texts import DEFAULT_LANG, TEXT, sheet_lang, telegram_lang
 
 logger = logging.getLogger(__name__)
 router = Router()
 TELEGRAM_MESSAGE_LIMIT = 4096
 
-_CREDENTIALS_HEADER = (
-    "✅ <b>¡Verificación exitosa!</b>\n\n"
-    "🔑 <b>Sus credenciales de acceso:</b>\n\n"
-)
-_CREDENTIALS_FOOTER = (
-    "\n\n🔒 <i>Mantenga esta información segura y no la comparta.</i>"
-)
+
+
+def _start_lang(message: Message) -> str:
+    user = getattr(message, "from_user", None)
+    return telegram_lang(getattr(user, "language_code", None))
+
+
+async def _lang(state: FSMContext) -> str:
+    get_data = getattr(state, "get_data", None)
+    data = await get_data() if get_data else {}
+    return data.get("lang") or DEFAULT_LANG
 
 
 def _is_valid_http_url(value: str) -> bool:
@@ -69,7 +74,8 @@ def _is_valid_http_url(value: str) -> bool:
     )
 
 
-def _format_credential(credential: dict[str, str], index: int) -> str:
+def _format_credential(credential: dict[str, str], index: int, lang: str = DEFAULT_LANG) -> str:
+    t = TEXT[lang]
     link = str(credential.get("link", "")).strip()
     login = str(credential.get("login", "")).strip()
     password = str(credential.get("password", "")).strip()
@@ -81,16 +87,17 @@ def _format_credential(credential: dict[str, str], index: int) -> str:
         link_value = "—"
 
     return (
-        f"<b>Credencial {index}:</b>\n"
-        f"🔗 Enlace: {link_value}\n"
-        f"👤 Usuario: <code>{escape(login)}</code>\n"
-        f"🔐 Contraseña: <code>{escape(password)}</code>"
+        f"<b>{t['cred_title']} {index}:</b>\n"
+        f"🔗 {t['cred_link']}: {link_value}\n"
+        f"👤 {t['cred_login']}: <code>{escape(login)}</code>\n"
+        f"🔐 {t['cred_password']}: <code>{escape(password)}</code>"
     )
 
 
-def _credential_messages(credentials: list[dict[str, str]]) -> list[str]:
+def _credential_messages(credentials: list[dict[str, str]], lang: str = DEFAULT_LANG) -> list[str]:
+    header, footer = TEXT[lang]["cred_header"], TEXT[lang]["cred_footer"]
     blocks = [
-        _format_credential(credential, index)
+        _format_credential(credential, index, lang)
         for index, credential in enumerate(credentials, start=1)
     ]
     messages: list[str] = []
@@ -99,9 +106,9 @@ def _credential_messages(credentials: list[dict[str, str]]) -> list[str]:
     for block in blocks:
         candidate_blocks = [*current_blocks, block]
         candidate = (
-            _CREDENTIALS_HEADER
+            header
             + "\n\n".join(candidate_blocks)
-            + _CREDENTIALS_FOOTER
+            + footer
         )
         if len(candidate) <= TELEGRAM_MESSAGE_LIMIT:
             current_blocks = candidate_blocks
@@ -111,17 +118,17 @@ def _credential_messages(credentials: list[dict[str, str]]) -> list[str]:
             raise ValueError("A single credential exceeds Telegram's message limit")
 
         messages.append(
-            _CREDENTIALS_HEADER
+            header
             + "\n\n".join(current_blocks)
-            + _CREDENTIALS_FOOTER
+            + footer
         )
         current_blocks = [block]
 
     if current_blocks:
         final_message = (
-            _CREDENTIALS_HEADER
+            header
             + "\n\n".join(current_blocks)
-            + _CREDENTIALS_FOOTER
+            + footer
         )
         if len(final_message) > TELEGRAM_MESSAGE_LIMIT:
             raise ValueError("A single credential exceeds Telegram's message limit")
@@ -135,20 +142,19 @@ def _credential_messages(credentials: list[dict[str, str]]) -> list[str]:
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer(
-        "👋 *¡Bienvenido al Sistema de Credenciales Corporativas\\!*\n\n"
-        "🔐 Para acceder a sus credenciales de acceso, por favor ingrese su correo electrónico corporativo:",
-        parse_mode="MarkdownV2",
-    )
+    lang = _start_lang(message)
+    await message.answer(TEXT[lang]["start"], parse_mode="MarkdownV2")
     await state.set_state(VerifyStates.waiting_email)
+    await state.update_data(lang=lang)
 
 
 # ─── /cancel ──────────────────────────────────────────────────────────────────
 
 @router.message(Command("cancel"))
 async def cmd_cancel(message: Message, state: FSMContext) -> None:
+    lang = await _lang(state)
     await state.clear()
-    await message.answer("❌ *Operación cancelada*\n\nPara comenzar nuevamente, use /start", parse_mode="MarkdownV2")
+    await message.answer(TEXT[lang]["cancel"], parse_mode="MarkdownV2")
 
 
 # ─── Step 1: email input ──────────────────────────────────────────────────────
@@ -156,63 +162,51 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
 @router.message(VerifyStates.waiting_email)
 async def process_email(message: Message, state: FSMContext) -> None:
     email = message.text.strip().lower()
+    lang = await _lang(state)
+    t = TEXT[lang]
 
     if "@" not in email or "." not in email.split("@")[-1]:
-        await message.answer("❌ *Formato de correo inválido*\n\nPor favor, ingrese un correo electrónico válido:", parse_mode="MarkdownV2")
+        await message.answer(t["bad_email"], parse_mode="MarkdownV2")
         return
 
-    await message.answer("🔄 *Verificando información\.\.\.*", parse_mode="MarkdownV2")
+    await message.answer(t["checking"], parse_mode="MarkdownV2")
 
     try:
         records = find_by_email(email)
     except Exception as e:
         logger.error("Sheet lookup error: %s", e)
-        await message.answer("❌ *Error de conexión con el sistema*\n\nPor favor, inténtelo más tarde o contacte al administrador\.", parse_mode="MarkdownV2")
+        await message.answer(t["sheet_error"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
     if not records:
-        await message.answer(
-            "❌ *Correo no encontrado*\n\n"
-            "Este correo electrónico no está registrado en el sistema\. "
-            "Por favor, contacte al administrador\.",
-            parse_mode="MarkdownV2"
-        )
+        await message.answer(t["not_found"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
+    # The row's language column (Asia rows: en) beats the Telegram language.
+    row_lang = next((sheet_lang(r.get(COL_LANG)) for r in records if sheet_lang(r.get(COL_LANG))), None)
+    if row_lang and row_lang != lang:
+        lang, t = row_lang, TEXT[row_lang]
+        await state.update_data(lang=lang)
+
     active_records = [r for r in records if is_active(r)]
     if not active_records:
-        await message.answer(
-            "⛔ *Cuenta inactiva*\n\n"
-            "Su cuenta se encuentra desactivada\. Por favor, contacte al administrador\.",
-            parse_mode="MarkdownV2",
-        )
+        await message.answer(t["inactive"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
     name = get_fullname_for_email(email)
     code = create_otp(message.from_user.id, email)
 
-    sent = await send_otp(email, code, name)
+    sent = await send_otp(email, code, name, lang)
     if not sent:
-        await message.answer(
-            "❌ *Error al enviar el código*\n\n"
-            "No se pudo enviar el código de verificación\. "
-            "Por favor, inténtelo más tarde o contacte al administrador\.",
-            parse_mode="MarkdownV2"
-        )
+        await message.answer(t["send_failed"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
     await state.set_state(VerifyStates.waiting_otp)
-    await message.answer(
-        f"📧 *Código de verificación enviado*\n\n"
-        f"📬 Se ha enviado un código de 6 dígitos a: `{email}`\n\n"
-        f"🔢 Por favor, ingrese el código recibido:\n"
-        f"_\(El código es válido por 5 minutos\)_",
-        parse_mode="MarkdownV2",
-    )
+    await message.answer(t["code_sent"].format(email=email), parse_mode="MarkdownV2")
 
 
 # ─── Step 2: OTP input ────────────────────────────────────────────────────────
@@ -220,13 +214,11 @@ async def process_email(message: Message, state: FSMContext) -> None:
 @router.message(VerifyStates.waiting_otp)
 async def process_otp(message: Message, state: FSMContext) -> None:
     valid, email = verify_otp(message.from_user.id, message.text.strip())
+    lang = await _lang(state)
+    t = TEXT[lang]
 
     if not valid:
-        await message.answer(
-            "❌ *Código incorrecto o expirado*\n\n"
-            "🔄 Para intentar nuevamente, use: /start",
-            parse_mode="MarkdownV2"
-        )
+        await message.answer(t["bad_code"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
@@ -238,24 +230,15 @@ async def process_otp(message: Message, state: FSMContext) -> None:
         logger.warning("Could not save telegram_id: %s", e)
 
     if not credentials:
-        await message.answer(
-            "✅ *Verificación completada*\n\n"
-            "⚠️ No se encontraron credenciales para su cuenta\. "
-            "Por favor, contacte al administrador\.",
-            parse_mode="MarkdownV2"
-        )
+        await message.answer(t["no_credentials"], parse_mode="MarkdownV2")
         await state.clear()
         return
 
     try:
-        response_messages = _credential_messages(credentials)
+        response_messages = _credential_messages(credentials, lang)
     except ValueError as error:
         logger.error("Could not format credentials: %s", error)
-        await message.answer(
-            "❌ *Error al preparar las credenciales*\n\n"
-            "Por favor, contacte al administrador\\.",
-            parse_mode="MarkdownV2",
-        )
+        await message.answer(t["format_error"], parse_mode="MarkdownV2")
         await state.clear()
         return
 

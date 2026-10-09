@@ -1,5 +1,6 @@
 import re
 import unittest
+from types import SimpleNamespace
 from html.parser import HTMLParser
 from unittest.mock import patch
 
@@ -86,3 +87,23 @@ class OtpEmailCompatibilityTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnglishEmailTests(unittest.IsolatedAsyncioTestCase):
+    async def test_english_email_has_english_subject_and_code(self):
+        captured = {}
+
+        class Client:
+            def __init__(self, *a, **k): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def post(self, url, headers=None, json=None):
+                captured.update(json)
+                return SimpleNamespace(status_code=200, text="ok")
+
+        with patch.object(email_utils.httpx, "AsyncClient", Client):
+            self.assertTrue(await email_utils.send_otp("a@example.com", "123456", "Op", "en"))
+        self.assertEqual(captured["subject"], "🔐 Verification Code - Credentials System")
+        self.assertIn("Hello, Op", captured["text"])
+        self.assertIn("123456", captured["html"])
+        self.assertNotIn("Su código", captured["html"])

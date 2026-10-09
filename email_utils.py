@@ -4,6 +4,7 @@ import logging
 import httpx
 
 from config import RESEND_API_KEY, FROM_EMAIL
+from texts import DEFAULT_LANG, TEXT
 
 logger = logging.getLogger(__name__)
 
@@ -41,25 +42,25 @@ def verify_otp(tg_id: int, code: str) -> tuple[bool, str]:
     return True, email
 
 
-async def send_otp(to_email: str, code: str, name: str = "") -> bool:
-    greeting = f"Hola, {name}" if name else "Estimado/a colaborador/a"
+async def send_otp(to_email: str, code: str, name: str = "", lang: str = DEFAULT_LANG) -> bool:
+    t = TEXT.get(lang) or TEXT[DEFAULT_LANG]
+    greeting = t["mail_hello"].format(name=name) if name else t["mail_hello_anon"]
     text_body = (
         f"{greeting},\n\n"
-        "Su código de verificación para acceder al sistema de credenciales "
-        f"corporativas es: {code}\n\n"
-        "Este código es válido por 5 minutos únicamente.\n"
-        "Si no solicitó este código, ignore este mensaje."
+        f"{t['mail_text'].format(code=code)}\n\n"
+        f"{t['mail_expiry']}.\n"
+        f"{t['mail_ignore']}"
     )
     html_body = f"""
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
         <div style="text-align: center; margin-bottom: 30px;">
-            <h1 style="color: #1f2937; margin: 0; font-size: 24px; font-weight: 600;">🔐 Sistema de Credenciales</h1>
+            <h1 style="color: #1f2937; margin: 0; font-size: 24px; font-weight: 600;">{t['mail_title']}</h1>
         </div>
         
         <h2 style="color: #374151; font-size: 18px; margin-bottom: 16px;">{greeting},</h2>
         
         <p style="color: #6b7280; font-size: 16px; line-height: 1.5; margin-bottom: 24px;">
-            Su código de verificación para acceder al sistema de credenciales corporativas:
+            {t['mail_intro']}
         </p>
         
         <div style="background-color: #1d4ed8; background-image: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px; padding: 24px; text-align: center; margin: 24px 0; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);">
@@ -68,7 +69,7 @@ async def send_otp(to_email: str, code: str, name: str = "") -> bool:
         
         <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 6px; margin: 20px 0;">
             <p style="color: #92400e; font-size: 14px; margin: 0; font-weight: 500;">
-                ⏰ Este código es válido por 5 minutos únicamente
+                ⏰ {t['mail_expiry']}
             </p>
         </div>
         
@@ -76,8 +77,8 @@ async def send_otp(to_email: str, code: str, name: str = "") -> bool:
         
         <div style="background: #f9fafb; padding: 16px; border-radius: 8px;">
             <p style="color: #6b7280; font-size: 12px; margin: 0; text-align: center;">
-                🔒 <strong>Seguridad:</strong> Si no solicitó este código, ignore este mensaje.<br>
-                Para soporte técnico, contacte al administrador del sistema.
+                🔒 <strong>{t['mail_security']}</strong> {t['mail_ignore']}<br>
+                {t['mail_support']}
             </p>
         </div>
     </div>
@@ -85,7 +86,7 @@ async def send_otp(to_email: str, code: str, name: str = "") -> bool:
     payload = {
         "from": FROM_EMAIL,
         "to": [to_email],
-        "subject": "🔐 Código de Verificación - Sistema de Credenciales",
+        "subject": t["mail_subject"],
         "text": text_body,
         "html": html_body,
     }

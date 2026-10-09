@@ -179,3 +179,84 @@ class CredentialResponseTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LanguageTests(unittest.IsolatedAsyncioTestCase):
+    def _message(self, language_code, text="/start"):
+        answers = []
+
+        class Msg:
+            async def answer(self, body, *, parse_mode=None):
+                if parse_mode == "MarkdownV2" and re.search(r"(?<!\\)[!.(-]", re.sub(r"`[^`]*`", "", body)):
+                    raise ValueError("unescaped MarkdownV2 character")
+                answers.append(body)
+
+        msg = Msg()
+        msg.text = text
+        msg.from_user = SimpleNamespace(id=7, language_code=language_code)
+        return msg, answers
+
+    async def _state(self):
+        storage = MemoryStorage()
+        return storage, FSMContext(storage=storage, key=StorageKey(bot_id=1, chat_id=7, user_id=7))
+
+    async def test_spanish_and_unknown_telegram_keep_spanish(self) -> None:
+        for code in ("es", "es-MX", None, "ru"):
+            storage, state = await self._state()
+            msg, answers = self._message(code)
+            await cmd_start(msg, state)
+            self.assertIn("Bienvenido", answers[0])
+            self.assertEqual((await state.get_data())["lang"], "es")
+            await storage.close()
+
+    async def test_asian_and_english_telegram_get_english(self) -> None:
+        for code in ("en", "fil", "tl", "id", "th"):
+            storage, state = await self._state()
+            msg, answers = self._message(code)
+            await cmd_start(msg, state)
+            self.assertIn("Welcome", answers[0])
+            await storage.close()
+
+    async def test_sheet_language_column_overrides_telegram_and_reaches_the_email(self) -> None:
+        storage, state = await self._state()
+        msg, answers = self._message("es")
+        await cmd_start(msg, state)
+        msg.text = "op178@example.com"
+        sent = {}
+
+        async def fake_send(email, code, name, lang):
+            sent["lang"] = lang
+            return True
+
+        with (
+            patch.object(handlers, "find_by_email", return_value=[{"Language": "EN", "Inactive": ""}]),
+            patch.object(handlers, "is_active", return_value=True),
+            patch.object(handlers, "get_fullname_for_email", return_value="Op"),
+            patch.object(handlers, "send_otp", side_effect=fake_send),
+        ):
+            await handlers.process_email(msg, state)
+        self.assertEqual(sent["lang"], "en")
+        self.assertIn("Verification code sent", answers[-1])
+        self.assertIn("op178@example.com", answers[-1])
+
+        msg.text = "123456"
+        with (
+            patch.object(handlers, "verify_otp", return_value=(True, "op178@example.com")),
+            patch.object(handlers, "get_credentials_for_email",
+                         return_value=[{"link": "https://hrm.example/lms", "login": "op178_ph", "password": "x"}]),
+            patch.object(handlers, "save_telegram_id"),
+        ):
+            await process_otp(msg, state)
+        self.assertIn("Your login details", answers[-1])
+        self.assertIn("Password", answers[-1])
+        await storage.close()
+
+    async def test_unknown_email_in_english(self) -> None:
+        storage, state = await self._state()
+        msg, answers = self._message("en")
+        await cmd_start(msg, state)
+        msg.text = "nobody@example.com"
+        with patch.object(handlers, "find_by_email", return_value=[]):
+            await handlers.process_email(msg, state)
+        self.assertIn("Email not found", answers[-1])
+        await storage.close()

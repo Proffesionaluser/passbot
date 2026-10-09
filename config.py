@@ -20,6 +20,8 @@ COL_LINK: str = os.getenv("COL_LINK", "CRM/Dashboard")
 COL_PASSWORD: str = os.getenv("COL_PASSWORD", "Password")
 COL_STATUS: str = os.getenv("COL_STATUS", "Actual")
 COL_FULLNAME: str = os.getenv("COL_FULLNAME", "full_name")
+# Optional: "en" / "es" per row (Asia rows: en). Empty or missing column -> Telegram language.
+COL_LANG: str = os.getenv("COL_LANG", "Language")
 COL_TG_ID: str = os.getenv("COL_TG_ID", "telegram_id")
 ACTIVE_VALUE: str = os.getenv("ACTIVE_VALUE", "active")
 
