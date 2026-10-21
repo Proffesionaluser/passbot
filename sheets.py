@@ -5,7 +5,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 
 from config import (
-    SPREADSHEET_ID, SHEET_NAME,
+    SPREADSHEET_ID, SHEET_NAME, EXTRA_SPREADSHEETS,
     COL_EMAIL, COL_LOGIN, COL_LINK, COL_PASSWORD, COL_STATUS, COL_FULLNAME,
     COL_TG_ID,
     ACTIVE_VALUE,
@@ -33,9 +33,43 @@ def _get_worksheet() -> gspread.Worksheet:
     return client.open_by_key(SPREADSHEET_ID).worksheet(SHEET_NAME)
 
 
+def _get_worksheets() -> list[gspread.Worksheet]:
+    """Main sheet first, then EXTRA_SPREADSHEETS.
+
+    The main sheet must open (errors propagate, as before). An extra sheet that
+    fails to open is logged and skipped, so a broken extra file cannot take the
+    bot down for everyone on the main sheet.
+    """
+    creds = _get_credentials()
+    client = gspread.authorize(creds)
+    worksheets = [client.open_by_key(SPREADSHEET_ID).worksheet(SHEET_NAME)]
+    for sheet_id, tab in EXTRA_SPREADSHEETS:
+        try:
+            worksheets.append(client.open_by_key(sheet_id).worksheet(tab))
+        except Exception:
+            logger.exception("Extra sheet %s/%s unavailable, skipped", sheet_id, tab)
+    return worksheets
+
+
+def _records(ws: gspread.Worksheet, is_main: bool) -> list[dict]:
+    if is_main:
+        return ws.get_all_records()
+    try:
+        return ws.get_all_records()
+    except Exception:
+        logger.exception("Extra sheet %s unreadable, skipped", getattr(ws, "title", "?"))
+        return []
+
+
+def _all_records() -> list[dict]:
+    records: list[dict] = []
+    for idx, ws in enumerate(_get_worksheets()):
+        records.extend(_records(ws, is_main=idx == 0))
+    return records
+
+
 def find_by_email(email: str) -> list[dict]:
-    ws = _get_worksheet()
-    records = ws.get_all_records()
+    records = _all_records()
     return [
         r for r in records
         if str(r.get(COL_EMAIL, "")).strip().lower() == email.strip().lower()
@@ -82,8 +116,42 @@ def get_fullname_for_email(email: str) -> str:
 
 
 def save_telegram_id(email: str, tg_id: int) -> None:
-    ws = _get_worksheet()
-    headers = ws.row_values(1)
+    for idx, ws in enumerate(_get_worksheets()):
+        if idx == 0:
+            _save_telegram_id_in(ws, email, tg_id, create_column=True)
+            continue
+        try:
+            _save_telegram_id_in(ws, email, tg_id, create_column=False)
+        except Exception:
+            logger.exception("Could not save telegram_id in extra sheet, skipped")
+    logger.info("Saved telegram_id=%s for email=%s", tg_id, email)
+
+
+def _save_telegram_id_in(
+    ws: gspread.Worksheet, email: str, tg_id: int, *, create_column: bool
+) -> None:
+    """Write tg_id into every row of ``ws`` with this email.
+
+    The main sheet always gets the telegram_id column (old behaviour). An extra
+    sheet only gets it when the email is actually there, so a lookup that matched
+    another file never adds columns to this one.
+    """
+    all_values = ws.get_all_values()
+    headers = all_values[0] if all_values else []
+
+    if COL_EMAIL not in headers:
+        logger.error("Column '%s' not found in sheet headers", COL_EMAIL)
+        return
+    email_col_idx = headers.index(COL_EMAIL)
+
+    wanted = email.strip().lower()
+    rows = [
+        row_num
+        for row_num, row in enumerate(all_values[1:], start=2)
+        if len(row) > email_col_idx and row[email_col_idx].strip().lower() == wanted
+    ]
+    if not rows and not create_column:
+        return
 
     if COL_TG_ID in headers:
         tg_col_idx = headers.index(COL_TG_ID) + 1
@@ -92,23 +160,12 @@ def save_telegram_id(email: str, tg_id: int) -> None:
         ws.update_cell(1, tg_col_idx, COL_TG_ID)
         logger.info("Created column '%s' in sheet", COL_TG_ID)
 
-    email_col_idx = headers.index(COL_EMAIL) if COL_EMAIL in headers else None
-    if email_col_idx is None:
-        logger.error("Column '%s' not found in sheet headers", COL_EMAIL)
-        return
-
-    all_values = ws.get_all_values()
-    for row_num, row in enumerate(all_values[1:], start=2):
-        cell_email = row[email_col_idx].strip().lower() if len(row) > email_col_idx else ""
-        if cell_email == email.strip().lower():
-            ws.update_cell(row_num, tg_col_idx, str(tg_id))
-
-    logger.info("Saved telegram_id=%s for email=%s", tg_id, email)
+    for row_num in rows:
+        ws.update_cell(row_num, tg_col_idx, str(tg_id))
 
 
 def get_inactive_with_tg_id() -> list[dict]:
-    ws = _get_worksheet()
-    records = ws.get_all_records()
+    records = _all_records()
     result = []
     for r in records:
         raw_tg = str(r.get(COL_TG_ID, "")).strip()
